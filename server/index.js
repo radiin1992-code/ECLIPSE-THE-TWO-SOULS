@@ -40,7 +40,7 @@ function enterRoom(ws, requestedCode, soul) {
   if (requestedCode === "CREATE") {
     let roomCode = code();
     while (rooms.has(roomCode)) roomCode = code();
-    room = { code:roomCode, players:new Map(), createdAt:Date.now(), gateAwakened:false, chapter:0, relics:new Set(), blooms:new Set(), bossHP:120, bossAwake:false, bossDefeated:false, bossLastAttack:Date.now() };
+    room = { code:roomCode, players:new Map(), createdAt:Date.now(), gateAwakened:false, chapter:0, relics:new Set(), blooms:new Set(), bossHP:120, bossAwake:false, bossDefeated:false, bossLastAttack:Date.now(), skybridgeAwakened:false };
     rooms.set(roomCode, room);
   } else room = rooms.get(String(requestedCode || "").toUpperCase());
   if (!room) return send(ws, { type:"error", message:"That realm does not exist. Check the invitation code." });
@@ -49,7 +49,7 @@ function enterRoom(ws, requestedCode, soul) {
   const player = { id, ws, room:room.code, soul:soul === "shadow" ? "shadow" : "light", x:room.players.size ? 2 : 0, y:0, z:0, rot:0, action:"idle", lastMove:Date.now(), lastPower:0, lastInteract:0, hp:100 };
   room.players.set(id, player);
   clients.set(ws, player);
-  send(ws, { type:"joined", room:room.code, self:id, players:snapshot(room), relics:[...room.relics], blooms:[...room.blooms], gateAwakened:room.gateAwakened, chapter:room.chapter, bossHP:room.bossHP, bossAwake:room.bossAwake, bossDefeated:room.bossDefeated });
+  send(ws, { type:"joined", room:room.code, self:id, players:snapshot(room), relics:[...room.relics], blooms:[...room.blooms], gateAwakened:room.gateAwakened, chapter:room.chapter, bossHP:room.bossHP, bossAwake:room.bossAwake, bossDefeated:room.bossDefeated, skybridgeAwakened:room.skybridgeAwakened });
   broadcast(room, { type:"player-joined", player:{ id, soul:player.soul, x:player.x, y:player.y, z:player.z, rot:player.rot, action:player.action }, players:snapshot(room) }, ws);
 }
 wss.on("connection", ws => {
@@ -69,8 +69,8 @@ wss.on("connection", ws => {
       if (now - p.lastMove < 25) return;
       const elapsed = Math.max(0.025, Math.min(0.5, (now - p.lastMove) / 1000));
       const n = v => Number.isFinite(v) ? v : 0;
-      const targetX = Math.max(-100, Math.min(100, n(msg.x)));
-      const targetZ = Math.max(-100, Math.min(100, n(msg.z)));
+      const targetX = Math.max(-120, Math.min(120, n(msg.x)));
+      const targetZ = Math.max(-180, Math.min(100, n(msg.z)));
       const dx = targetX - p.x, dz = targetZ - p.z;
       const distance = Math.hypot(dx, dz);
       const allowed = 8.5 * elapsed + 0.35;
@@ -108,6 +108,15 @@ wss.on("connection", ws => {
       room.blooms.add(msg.bloom);
       broadcast(room,{type:"bloom-collected",bloom:msg.bloom,by:p.id});
       if(room.blooms.size===3&&!room.bossAwake){room.bossAwake=true;room.bossLastAttack=Date.now();broadcast(room,{type:"boss-awakened"});}
+    } else if (msg.type === "interact" && msg.target === "skybridge") {
+      const room=rooms.get(p.room);
+      if(!room||room.chapter<3||!room.bossDefeated||room.skybridgeAwakened)return;
+      const now=Date.now();if(now-p.lastInteract<900)return;p.lastInteract=now;
+      const partners=[...room.players.values()];
+      const lightReady=partners.some(q=>q.soul==="light"&&Math.hypot(q.x+6,q.z+124)<=5);
+      const shadowReady=partners.some(q=>q.soul==="shadow"&&Math.hypot(q.x-6,q.z+124)<=5);
+      if(partners.length<2||!lightReady||!shadowReady)return send(ws,{type:"error",message:"One Light soul must stand on the Sun sigil and one Shadow soul on the Moon sigil."});
+      room.skybridgeAwakened=true;broadcast(room,{type:"skybridge-awakened"});
     } else if (msg.type === "interact" && msg.target === "gate") {
       const now=Date.now();
       if(now-p.lastInteract<900)return;
@@ -129,6 +138,12 @@ wss.on("connection", ws => {
       const partners=[...room.players.values()];
       if(partners.length<2||!partners.every(q=>q.z < -26))return send(ws,{type:"error",message:"Both souls must cross the awakened gate together."});
       if(room.chapter<2){room.chapter=2;broadcast(room,{type:"chapter-entered",chapter:2});}
+    } else if (msg.type === "chapter-enter" && Number(msg.chapter) === 3) {
+      const room=rooms.get(p.room);
+      if(!room||!room.bossDefeated)return;
+      const partners=[...room.players.values()];
+      if(partners.length<2||!partners.every(q=>q.z < -90))return send(ws,{type:"error",message:"Both souls must reach the mountain passage together."});
+      if(room.chapter<3){room.chapter=3;broadcast(room,{type:"chapter-entered",chapter:3});}
     } else if (msg.type === "ping") send(ws,{type:"pong",at:Date.now()});
   });
   ws.on("close",()=>removePlayer(ws));

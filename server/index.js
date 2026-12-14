@@ -112,7 +112,13 @@ wss.on("connection", ws => {
       if(!differentSouls)return send(ws,{type:"error",message:"The gate requires one Soul of Light and one Soul of Shadow."});
       room.gateAwakened=true;
       broadcast(room,{type:"gate-awakened",by:p.id});
-    } else if (msg.type === "chapter-enter" && Number(msg.chapter) === 2) {\n      const room=rooms.get(p.room);\n      if(!room||!room.gateAwakened)return;\n      const partners=[...room.players.values()];\n      if(partners.length<2||!partners.every(q=>q.z < -26))return send(ws,{type:"error",message:"Both souls must cross the awakened gate together."});\n      if(room.chapter<2){room.chapter=2;broadcast(room,{type:"chapter-entered",chapter:2});}\n    } else if (msg.type === "ping") send(ws,{type:"pong",at:Date.now()});
+    } else if (msg.type === "chapter-enter" && Number(msg.chapter) === 2) {
+      const room=rooms.get(p.room);
+      if(!room||!room.gateAwakened)return;
+      const partners=[...room.players.values()];
+      if(partners.length<2||!partners.every(q=>q.z < -26))return send(ws,{type:"error",message:"Both souls must cross the awakened gate together."});
+      if(room.chapter<2){room.chapter=2;broadcast(room,{type:"chapter-entered",chapter:2});}
+    } else if (msg.type === "ping") send(ws,{type:"pong",at:Date.now()});
   });
   ws.on("close",()=>removePlayer(ws));
   ws.on("error",()=>removePlayer(ws));

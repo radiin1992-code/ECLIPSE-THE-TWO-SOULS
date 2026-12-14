@@ -88,7 +88,15 @@ wss.on("connection", ws => {
       p.lastPower=now;
       const room=rooms.get(p.room);
       if (room) broadcast(room,{type:"power",id:p.id,soul:p.soul,x:p.x,y:p.y,z:p.z},null);
-    } else if (msg.type === "interact" && msg.target === "relic") {\n      const room=rooms.get(p.room);\n      const relics={dawn:{x:-13,z:-8},dusk:{x:13,z:-15},void:{x:0,z:-36}};\n      const pos=relics[msg.relic];\n      if(!room||!pos||room.relics.has(msg.relic))return;\n      if(Math.hypot(p.x-pos.x,p.z-pos.z)>6)return send(ws,{type:"error",message:"Move closer to the glowing relic."});\n      room.relics.add(msg.relic);\n      broadcast(room,{type:"relic-collected",relic:msg.relic,by:p.id});\n    } else if (msg.type === "interact" && msg.target === "gate") {
+    } else if (msg.type === "interact" && msg.target === "relic") {
+      const room=rooms.get(p.room);
+      const relics={dawn:{x:-13,z:-8},dusk:{x:13,z:-15},void:{x:0,z:-36}};
+      const pos=relics[msg.relic];
+      if(!room||!pos||room.relics.has(msg.relic))return;
+      if(Math.hypot(p.x-pos.x,p.z-pos.z)>6)return send(ws,{type:"error",message:"Move closer to the glowing relic."});
+      room.relics.add(msg.relic);
+      broadcast(room,{type:"relic-collected",relic:msg.relic,by:p.id});
+    } else if (msg.type === "interact" && msg.target === "gate") {
       const now=Date.now();
       if(now-p.lastInteract<900)return;
       p.lastInteract=now;

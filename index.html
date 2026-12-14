@@ -54,7 +54,7 @@
               <div class="divider-label"><span>OR JOIN A COMPANION</span></div>
               <label class="input-label" for="room-code">INVITATION CODE</label>
               <div class="join-row"><input id="room-code" maxlength="6" placeholder="ENTER CODE" autocomplete="off" /><button id="join-room" aria-label="Join room">JOIN ↗</button></div>
-              <div id="room-feedback" class="feedback" aria-live="polite">A private realm supports two souls.</div>
+              <div id="room-feedback" class="feedback" aria-live="polite">A private realm supports two souls.</div><button id="copy-code" class="text-btn copy-code hidden">COPY INVITATION CODE ↗</button>
               <div class="connection-note"><span>⌁</span><p>Share the six-character code with a friend anywhere in the world. Your progress is saved on this device in this early build.</p></div>
               <div class="party-status"><div class="party-avatar you">YOU</div><div class="party-copy"><b>YOUR SOUL</b><small id="chosen-soul">SOUL OF LIGHT</small></div><span class="party-state">READY</span></div>
               <div class="party-status partner"><div class="party-avatar">?</div><div class="party-copy"><b>YOUR COMPANION</b><small id="partner-status">AWAITING CONNECTION</small></div><span class="party-state waiting" id="partner-state">EMPTY</span></div>
@@ -66,8 +66,8 @@
           <div class="hud-top"><div class="chapter-mark"><span>◈</span><div><b>THE FORGOTTEN KINGDOM</b><small>CHAPTER I · THE FIRST AWAKENING</small></div></div><div class="party-pill"><i></i><span id="hud-party">SOLO EXPLORATION</span></div><button id="menu-btn" class="hud-menu">Ⅱ</button></div>
           <div class="quest-card"><div class="quest-label">CURRENT OBJECTIVE</div><b>Follow the call of the ancient gate</b><div class="quest-progress"><span></span></div><small>Explore the ruins and find the way forward.</small></div>
           <div class="soul-hud"><div class="soul-orb" id="soul-orb">✧</div><div><small>AWAKENED SOUL</small><b id="hud-soul">LIGHT</b></div></div>
-          <div class="interaction-hint" id="interaction-hint">WASD / LEFT STICK <span>MOVE</span> · MOUSE <span>LOOK</span> · SPACE <span>JUMP</span></div>
-          <div class="mobile-controls" id="mobile-controls"><div class="move-pad"><button data-move="up">▲</button><div><button data-move="left">◀</button><button data-move="down">▼</button><button data-move="right">▶</button></div></div><button id="ability-btn" class="ability-button">✧<small>POWER</small></button></div>
+          <div class="interaction-hint" id="interaction-hint">WASD / LEFT STICK <span>MOVE</span> · MOUSE <span>LOOK</span> · SPACE <span>JUMP</span> · E <span>INTERACT</span></div>
+          <div class="mobile-controls" id="mobile-controls"><div class="move-pad"><button data-move="up">▲</button><div><button data-move="left">◀</button><button data-move="down">▼</button><button data-move="right">▶</button></div></div><div class="mobile-action-stack"><button id="interact-btn" class="ability-button interact-button">E<small>INTERACT</small></button><button id="ability-btn" class="ability-button">✧<small>POWER</small></button></div></div>
           <div id="pause-panel" class="pause-panel hidden"><div class="pause-box"><span class="eyebrow">THE WORLD CAN WAIT</span><h2>PAUSED</h2><button id="resume-btn" class="primary-btn">RETURN TO THE REALM ↗</button><button id="leave-btn" class="text-btn">LEAVE THIS REALM</button></div></div>
         </section>
         <div id="toast" class="toast"></div>

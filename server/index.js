@@ -83,8 +83,25 @@ wss.on("connection", ws => {
       const room=rooms.get(p.room);
       if (room) broadcast(room,{type:"state",player:{id:p.id,soul:p.soul,x:p.x,y:p.y,z:p.z,rot:p.rot,action:p.action}},ws);
     } else if (msg.type === "power") {
+      const now=Date.now();
+      if(now-p.lastPower<1800)return;
+      p.lastPower=now;
       const room=rooms.get(p.room);
       if (room) broadcast(room,{type:"power",id:p.id,soul:p.soul,x:p.x,y:p.y,z:p.z},null);
+    } else if (msg.type === "interact" && msg.target === "gate") {
+      const now=Date.now();
+      if(now-p.lastInteract<900)return;
+      p.lastInteract=now;
+      const room=rooms.get(p.room);
+      if(!room||room.gateAwakened)return;
+      const partners=[...room.players.values()];
+      if(partners.length<2)return send(ws,{type:"error",message:"The gate needs two souls. Invite your companion."});
+      const bothNear=partners.every(q=>Math.hypot(q.x,q.z+21)<=8);
+      const differentSouls=new Set(partners.map(q=>q.soul)).size===2;
+      if(!bothNear)return send(ws,{type:"error",message:"Both souls must stand beside the ancient gate."});
+      if(!differentSouls)return send(ws,{type:"error",message:"The gate requires one Soul of Light and one Soul of Shadow."});
+      room.gateAwakened=true;
+      broadcast(room,{type:"gate-awakened",by:p.id});
     } else if (msg.type === "ping") send(ws,{type:"pong",at:Date.now()});
   });
   ws.on("close",()=>removePlayer(ws));

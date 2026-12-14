@@ -8,7 +8,8 @@ const landing=$("landing"),lobby=$("lobby"),hud=$("game-hud"),canvas=$("world") 
 let selectedSoul:Soul="light",socket:WebSocket|null=null,roomCode="",selfId="",isPlaying=false,paused=false;
 let scene:Scene,engine:Engine,camera:ArcRotateCamera,player:TransformNode,remote:TransformNode|null=null,remoteId="",remoteSoul:Soul="shadow",gateRing:TransformNode|null=null,gateMaterial:PBRMaterial|null=null,relicNodes=new Map<string,TransformNode>();
 let move={x:0,z:0},keys=new Set<string>(),lastSend=0,toastTimer=0,verticalVelocity=0,abilityReadyAt=0,interactReadyAt=0,gateDiscovered=localStorage.getItem("eclipse-gate-found")==="yes",gateAwakened=localStorage.getItem("eclipse-gate-awakened")==="yes",xp=Number(localStorage.getItem("eclipse-xp")||0);
-const remotes=new Map<string,TransformNode>();\nconst remoteTargets=new Map<string,{position:Vector3;rotation:number}>();
+const remotes=new Map<string,TransformNode>();
+const remoteTargets=new Map<string,{position:Vector3;rotation:number}>();
 const relicPositions:Record<string,Vector3>={dawn:new Vector3(-13,0,-8),dusk:new Vector3(13,0,-15),void:new Vector3(0,0,-36)};
 const collectedRelics=new Set<string>();
 

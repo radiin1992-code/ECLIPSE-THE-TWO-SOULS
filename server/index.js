@@ -40,7 +40,7 @@ function enterRoom(ws, requestedCode, soul) {
   if (requestedCode === "CREATE") {
     let roomCode = code();
     while (rooms.has(roomCode)) roomCode = code();
-    room = { code:roomCode, players:new Map(), createdAt:Date.now(), gateAwakened:false };
+    room = { code:roomCode, players:new Map(), createdAt:Date.now(), gateAwakened:false, relics:new Set() };
     rooms.set(roomCode, room);
   } else room = rooms.get(String(requestedCode || "").toUpperCase());
   if (!room) return send(ws, { type:"error", message:"That realm does not exist. Check the invitation code." });
@@ -49,7 +49,7 @@ function enterRoom(ws, requestedCode, soul) {
   const player = { id, ws, room:room.code, soul:soul === "shadow" ? "shadow" : "light", x:room.players.size ? 2 : 0, y:0, z:0, rot:0, action:"idle", lastMove:Date.now(), lastPower:0, lastInteract:0 };
   room.players.set(id, player);
   clients.set(ws, player);
-  send(ws, { type:"joined", room:room.code, self:id, players:snapshot(room) });
+  send(ws, { type:"joined", room:room.code, self:id, players:snapshot(room), relics:[...room.relics], gateAwakened:room.gateAwakened });
   broadcast(room, { type:"player-joined", player:{ id, soul:player.soul, x:player.x, y:player.y, z:player.z, rot:player.rot, action:player.action }, players:snapshot(room) }, ws);
 }
 wss.on("connection", ws => {
@@ -88,7 +88,7 @@ wss.on("connection", ws => {
       p.lastPower=now;
       const room=rooms.get(p.room);
       if (room) broadcast(room,{type:"power",id:p.id,soul:p.soul,x:p.x,y:p.y,z:p.z},null);
-    } else if (msg.type === "interact" && msg.target === "gate") {
+    } else if (msg.type === "interact" && msg.target === "relic") {\n      const room=rooms.get(p.room);\n      const relics={dawn:{x:-13,z:-8},dusk:{x:13,z:-15},void:{x:0,z:-36}};\n      const pos=relics[msg.relic];\n      if(!room||!pos||room.relics.has(msg.relic))return;\n      if(Math.hypot(p.x-pos.x,p.z-pos.z)>6)return send(ws,{type:"error",message:"Move closer to the glowing relic."});\n      room.relics.add(msg.relic);\n      broadcast(room,{type:"relic-collected",relic:msg.relic,by:p.id});\n    } else if (msg.type === "interact" && msg.target === "gate") {
       const now=Date.now();
       if(now-p.lastInteract<900)return;
       p.lastInteract=now;

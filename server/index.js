@@ -46,7 +46,7 @@ function enterRoom(ws, requestedCode, soul) {
   if (!room) return send(ws, { type:"error", message:"That realm does not exist. Check the invitation code." });
   if (room.players.size >= MAX_PLAYERS) return send(ws, { type:"error", message:"This realm already has two souls." });
   const id = randomBytes(8).toString("hex");
-  const player = { id, ws, room:room.code, soul:soul === "shadow" ? "shadow" : "light", x:room.players.size ? 2 : 0, y:0, z:0, rot:0, action:"idle", lastMove:0 };
+  const player = { id, ws, room:room.code, soul:soul === "shadow" ? "shadow" : "light", x:room.players.size ? 2 : 0, y:0, z:0, rot:0, action:"idle", lastMove:Date.now() };
   room.players.set(id, player);
   clients.set(ws, player);
   send(ws, { type:"joined", room:room.code, self:id, players:snapshot(room) });
@@ -66,11 +66,20 @@ wss.on("connection", ws => {
     if (!p) return;
     if (msg.type === "move") {
       const now = Date.now();
-      if (now - p.lastMove < 25) return;
+      const elapsed = Math.max(0.025, Math.min(0.5, (now - p.lastMove) / 1000));
+      const n = v => Number.isFinite(v) ? v : 0;
+      const targetX = Math.max(-100, Math.min(100, n(msg.x)));
+      const targetZ = Math.max(-100, Math.min(100, n(msg.z)));
+      const dx = targetX - p.x, dz = targetZ - p.z;
+      const distance = Math.hypot(dx, dz);
+      const allowed = 8.5 * elapsed + 0.35;
+      const scale = distance > allowed ? allowed / distance : 1;
+      p.x += dx * scale;
+      p.z += dz * scale;
+      p.y = Math.max(0, Math.min(2.5, n(msg.y)));
+      p.rot = Math.max(-Math.PI * 4, Math.min(Math.PI * 4, n(msg.rot)));
+      p.action = ["idle","walk","run","jump","power"].includes(msg.action) ? msg.action : "idle";
       p.lastMove = now;
-      const n = v => Number.isFinite(v) ? Math.max(-100, Math.min(100, v)) : 0;
-      p.x=n(msg.x); p.y=Math.max(0,Math.min(3,n(msg.y))); p.z=n(msg.z);
-      p.rot=n(msg.rot); p.action=["idle","walk","run","jump","power"].includes(msg.action) ? msg.action : "idle";
       const room=rooms.get(p.room);
       if (room) broadcast(room,{type:"state",player:{id:p.id,soul:p.soul,x:p.x,y:p.y,z:p.z,rot:p.rot,action:p.action}},ws);
     } else if (msg.type === "power") {

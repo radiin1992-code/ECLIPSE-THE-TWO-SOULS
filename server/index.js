@@ -40,7 +40,7 @@ function enterRoom(ws, requestedCode, soul) {
   if (requestedCode === "CREATE") {
     let roomCode = code();
     while (rooms.has(roomCode)) roomCode = code();
-    room = { code:roomCode, players:new Map(), createdAt:Date.now(), gateAwakened:false, chapter:0, relics:new Set() };
+    room = { code:roomCode, players:new Map(), createdAt:Date.now(), gateAwakened:false, chapter:0, relics:new Set(), blooms:new Set() };
     rooms.set(roomCode, room);
   } else room = rooms.get(String(requestedCode || "").toUpperCase());
   if (!room) return send(ws, { type:"error", message:"That realm does not exist. Check the invitation code." });
@@ -49,7 +49,7 @@ function enterRoom(ws, requestedCode, soul) {
   const player = { id, ws, room:room.code, soul:soul === "shadow" ? "shadow" : "light", x:room.players.size ? 2 : 0, y:0, z:0, rot:0, action:"idle", lastMove:Date.now(), lastPower:0, lastInteract:0 };
   room.players.set(id, player);
   clients.set(ws, player);
-  send(ws, { type:"joined", room:room.code, self:id, players:snapshot(room), relics:[...room.relics], gateAwakened:room.gateAwakened, chapter:room.chapter });
+  send(ws, { type:"joined", room:room.code, self:id, players:snapshot(room), relics:[...room.relics], blooms:[...room.blooms], gateAwakened:room.gateAwakened, chapter:room.chapter });
   broadcast(room, { type:"player-joined", player:{ id, soul:player.soul, x:player.x, y:player.y, z:player.z, rot:player.rot, action:player.action }, players:snapshot(room) }, ws);
 }
 wss.on("connection", ws => {
@@ -97,6 +97,14 @@ wss.on("connection", ws => {
       if(Math.hypot(p.x-pos.x,p.z-pos.z)>6)return send(ws,{type:"error",message:"Move closer to the glowing relic."});
       room.relics.add(msg.relic);
       broadcast(room,{type:"relic-collected",relic:msg.relic,by:p.id});
+    } else if (msg.type === "interact" && msg.target === "bloom") {
+      const room=rooms.get(p.room);
+      const blooms={silver:{x:-8,z:-65},azure:{x:8,z:-65},dusk:{x:0,z:-78}};
+      const pos=blooms[msg.bloom];
+      if(!room||room.chapter<2||!pos||room.blooms.has(msg.bloom))return;
+      if(Math.hypot(p.x-pos.x,p.z-pos.z)>6)return send(ws,{type:"error",message:"Move closer to the moonflower."});
+      room.blooms.add(msg.bloom);
+      broadcast(room,{type:"bloom-collected",bloom:msg.bloom,by:p.id});
     } else if (msg.type === "interact" && msg.target === "gate") {
       const now=Date.now();
       if(now-p.lastInteract<900)return;

@@ -1,9 +1,15 @@
 import { Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, PBRMaterial, ArcRotateCamera, TransformNode, GlowLayer, ParticleSystem, Texture, CubeTexture, Animation, EasingFunction, SineEase } from "@babylonjs/core";
+import { createClient } from "@supabase/supabase-js";
 import "./style.css";
 
 type Soul="light"|"shadow";
 type NetMessage={type:string;[key:string]:any};
 const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
+const runtimeEnv=(import.meta as any).env||{};
+const cloudDeviceKey=localStorage.getItem("eclipse-device-key")||Array.from(crypto.getRandomValues(new Uint8Array(32))).map(v=>v.toString(16).padStart(2,"0")).join("");
+localStorage.setItem("eclipse-device-key",cloudDeviceKey);
+const cloudSave=runtimeEnv.VITE_SUPABASE_URL&&runtimeEnv.VITE_SUPABASE_PUBLISHABLE_KEY?createClient(runtimeEnv.VITE_SUPABASE_URL,runtimeEnv.VITE_SUPABASE_PUBLISHABLE_KEY,{global:{headers:{"x-eclipse-device":cloudDeviceKey}}}):null;
+let cloudSaveTimer=0;
 const landing=$("landing"),lobby=$("lobby"),hud=$("game-hud"),canvas=$("world") as HTMLCanvasElement;
 let selectedSoul:Soul="light",socket:WebSocket|null=null,roomCode="",selfId="",isPlaying=false,paused=false;
 let scene:Scene,engine:Engine,camera:ArcRotateCamera,player:TransformNode,remote:TransformNode|null=null,remoteId="",remoteSoul:Soul="shadow",gateRing:TransformNode|null=null,gateMaterial:PBRMaterial|null=null,relicNodes=new Map<string,TransformNode>(),bloomNodes=new Map<string,TransformNode>();
@@ -16,7 +22,9 @@ const collectedRelics=new Set<string>();
 const bloomPositions:Record<string,Vector3>={silver:new Vector3(-8,0,-65),azure:new Vector3(8,0,-65),dusk:new Vector3(0,0,-78)};
 const collectedBlooms=new Set<string>();
 
-function updateXp(){const el=$("xp-value");if(el)el.textContent=xp+" XP";}
+function updateXp(){const el=$("xp-value");if(el)el.textContent=xp+" XP";saveCloudProgress();}
+function saveCloudProgress(){if(!cloudSave)return;window.clearTimeout(cloudSaveTimer);cloudSaveTimer=window.setTimeout(async()=>{const payload={xp:Math.max(0,Math.min(10000000,xp)),gateFound:localStorage.getItem("eclipse-gate-found")==="yes",gateReward:localStorage.getItem("eclipse-gate-reward")==="yes",wardenReward:localStorage.getItem("eclipse-warden-reward")==="yes",savedAt:new Date().toISOString()};const {error}=await cloudSave.rpc("eclipse_save_save",{p_payload:payload});if(error)console.warn("Eclipse cloud save:",error.message);},700);}
+async function loadCloudProgress(){if(!cloudSave)return;const {data,error}=await cloudSave.rpc("eclipse_load_save");if(error){console.warn("Eclipse cloud load:",error.message);return;}if(data&&typeof data==="object"){const savedXp=Number((data as any).xp)||0;xp=Math.max(xp,Math.min(10000000,savedXp));localStorage.setItem("eclipse-xp",String(xp));if((data as any).gateFound)localStorage.setItem("eclipse-gate-found","yes");if((data as any).gateReward)localStorage.setItem("eclipse-gate-reward","yes");if((data as any).wardenReward)localStorage.setItem("eclipse-warden-reward","yes");updateXp();}else updateXp();}
 function updateVitality(){const fill=$("health-fill");if(fill)fill.style.width=Math.max(0,playerHP)+"%";const label=$("health-value");if(label)label.textContent=playerHP+" / 100";}
 function updateBossBar(){const wrap=$("boss-health");if(!wrap)return;wrap.classList.toggle("hidden",!bossAwake||bossDefeated);const fill=$("boss-health-fill");if(fill)fill.style.width=Math.max(0,bossHP/120*100)+"%";const label=$("boss-health-value");if(label)label.textContent=Math.max(0,bossHP)+" / 120";}
 function toast(message:string){const el=$("toast");el.textContent=message;el.classList.add("show");window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>el.classList.remove("show"),3200);}
@@ -156,6 +164,7 @@ window.addEventListener("keydown",e=>{keys.add(e.key.toLowerCase());if(e.code===
 window.addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
 function controls(){const map:Record<string,string>={w:"up",arrowup:"up",s:"down",arrowdown:"down",a:"left",arrowleft:"left",d:"right",arrowright:"right"};for(const [key,dir] of Object.entries(map))if(keys.has(key)){if(dir==="up")move.z=1;if(dir==="down")move.z=-1;if(dir==="left")move.x=-1;if(dir==="right")move.x=1;}if(![...keys].some(k=>map[k]==="up"||map[k]==="down"))move.z=0;if(![...keys].some(k=>map[k]==="left"||map[k]==="right"))move.x=0;requestAnimationFrame(controls);}
 controls();
+void loadCloudProgress();
 document.querySelectorAll<HTMLButtonElement>("[data-move]").forEach(btn=>{const dir=btn.dataset.move!;const set=(v:boolean)=>{if(dir==="up")move.z=v?1:0;if(dir==="down")move.z=v?-1:0;if(dir==="left")move.x=v?-1:0;if(dir==="right")move.x=v?1:0;};btn.addEventListener("pointerdown",e=>{e.preventDefault();btn.setPointerCapture(e.pointerId);set(true);});for(const ev of ["pointerup","pointercancel","lostpointercapture"])btn.addEventListener(ev,()=>set(false));});
 if("ontouchstart" in window)$("mobile-controls").classList.add("touch-enabled");
 window.addEventListener("beforeunload",()=>socket?.close());

@@ -40,13 +40,13 @@ function enterRoom(ws, requestedCode, soul) {
   if (requestedCode === "CREATE") {
     let roomCode = code();
     while (rooms.has(roomCode)) roomCode = code();
-    room = { code:roomCode, players:new Map(), createdAt:Date.now() };
+    room = { code:roomCode, players:new Map(), createdAt:Date.now(), gateAwakened:false };
     rooms.set(roomCode, room);
   } else room = rooms.get(String(requestedCode || "").toUpperCase());
   if (!room) return send(ws, { type:"error", message:"That realm does not exist. Check the invitation code." });
   if (room.players.size >= MAX_PLAYERS) return send(ws, { type:"error", message:"This realm already has two souls." });
   const id = randomBytes(8).toString("hex");
-  const player = { id, ws, room:room.code, soul:soul === "shadow" ? "shadow" : "light", x:room.players.size ? 2 : 0, y:0, z:0, rot:0, action:"idle", lastMove:Date.now() };
+  const player = { id, ws, room:room.code, soul:soul === "shadow" ? "shadow" : "light", x:room.players.size ? 2 : 0, y:0, z:0, rot:0, action:"idle", lastMove:Date.now(), lastPower:0, lastInteract:0 };
   room.players.set(id, player);
   clients.set(ws, player);
   send(ws, { type:"joined", room:room.code, self:id, players:snapshot(room) });

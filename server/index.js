@@ -66,6 +66,7 @@ wss.on("connection", ws => {
     if (!p) return;
     if (msg.type === "move") {
       const now = Date.now();
+      if (now - p.lastMove < 25) return;
       const elapsed = Math.max(0.025, Math.min(0.5, (now - p.lastMove) / 1000));
       const n = v => Number.isFinite(v) ? v : 0;
       const targetX = Math.max(-100, Math.min(100, n(msg.x)));

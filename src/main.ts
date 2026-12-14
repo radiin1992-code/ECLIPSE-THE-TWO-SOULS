@@ -7,7 +7,7 @@ const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const landing=$("landing"),lobby=$("lobby"),hud=$("game-hud"),canvas=$("world") as HTMLCanvasElement;
 let selectedSoul:Soul="light",socket:WebSocket|null=null,roomCode="",selfId="",isPlaying=false,paused=false;
 let scene:Scene,engine:Engine,camera:ArcRotateCamera,player:TransformNode,remote:TransformNode|null=null,remoteId="",remoteSoul:Soul="shadow";
-let move={x:0,z:0},keys=new Set<string>(),lastSend=0,toastTimer=0;
+let move={x:0,z:0},keys=new Set<string>(),lastSend=0,toastTimer=0,verticalVelocity=0,gateDiscovered=localStorage.getItem("eclipse-gate-found")==="yes";
 const remotes=new Map<string,TransformNode>();
 
 function toast(message:string){const el=$("toast");el.textContent=message;el.classList.add("show");window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>el.classList.remove("show"),3200);}
@@ -28,7 +28,7 @@ function buildWorld(){
  const hemi=new HemisphericLight("moonlight",new Vector3(0,1,0),scene);hemi.intensity=.65;hemi.groundColor=new Color3(.08,.07,.1);
  const sun=new DirectionalLight("eclipse beam",new Vector3(-.45,-1,.35),scene);sun.position=new Vector3(30,55,-25);sun.intensity=2.2;
  const shadows=new ShadowGenerator(2048,sun);shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=24;
- camera=new ArcRotateCamera("third person",Math.PI*1.5,1.12,9,new Vector3(0,1,0),scene);camera.lowerRadiusLimit=5;camera.upperRadiusLimit=13;camera.lowerBetaLimit=.55;camera.upperBetaLimit=1.42;camera.wheelPrecision=55;camera.attachControl(canvas,true);camera.inputs.removeByType("ArcRotateCameraPointersInput");camera.panningSensibility=0;
+ camera=new ArcRotateCamera("third person",Math.PI*1.5,1.12,9,new Vector3(0,1,0),scene);camera.lowerRadiusLimit=5;camera.upperRadiusLimit=13;camera.lowerBetaLimit=.55;camera.upperBetaLimit=1.42;camera.wheelPrecision=55;camera.attachControl(canvas,true);camera.panningSensibility=0;
  const ground=MeshBuilder.CreateGround("ancient valley",{width:180,height:180,subdivisions:2},scene);ground.position.y=-.08;ground.material=material("deep moss",new Color3(.075,.105,.095),Color3.Black(),0,.98);ground.receiveShadows=true;
  const glow=new GlowLayer("soul bloom",scene,{blurKernelSize:64});glow.intensity=.65;
  // Ancient broken causeway
@@ -49,10 +49,10 @@ function buildWorld(){
  player=createAvatar(selectedSoul);shadows.addShadowCaster(player.getChildMeshes()[0]);camera.lockedTarget=player;
  scene.onBeforeRenderObservable.add(()=>{
   if(!isPlaying||paused)return;
-  const dt=Math.min(engine.getDeltaTime()/1000,.04),forward=new Vector3(Math.sin(camera.alpha),0,Math.cos(camera.alpha)),right=new Vector3(forward.z,0,-forward.x);
+  const dt=Math.min(engine.getDeltaTime()/1000,.04);verticalVelocity-=16*dt;player.position.y=Math.max(0,player.position.y+verticalVelocity*dt);if(player.position.y===0)verticalVelocity=0;const gateDistance=Vector3.Distance(player.position,new Vector3(0,0,-21));if(!gateDiscovered&&gateDistance<5){gateDiscovered=true;localStorage.setItem("eclipse-gate-found","yes");const bar=document.querySelector<HTMLElement>(".quest-progress span");if(bar)bar.style.width="100%";const title=document.querySelector<HTMLElement>(".quest-card b");if(title)title.textContent="The ancient gate has answered";toast("Quest discovered · The Gate Remembers");}const forward=new Vector3(Math.sin(camera.alpha),0,Math.cos(camera.alpha)),right=new Vector3(forward.z,0,-forward.x);
   const direction=forward.scale(move.z).add(right.scale(move.x));if(direction.lengthSquared()>0){direction.normalize();player.position.addInPlace(direction.scale(5.4*dt));player.rotation.y=Math.atan2(direction.x,direction.z);}
   camera.target=Vector3.Lerp(camera.target,player.position.add(new Vector3(0,1,0)),.12);
-  if(socket?.readyState===WebSocket.OPEN&&performance.now()-lastSend>50){lastSend=performance.now();socket.send(JSON.stringify({type:"move",x:player.position.x,y:player.position.y,z:player.position.z,rot:player.rotation.y,action:direction.lengthSquared()?"walk":"idle"}));}
+  if(socket?.readyState===WebSocket.OPEN&&performance.now()-lastSend>50){lastSend=performance.now();socket.send(JSON.stringify({type:"move",x:player.position.x,y:player.position.y,z:player.position.z,rot:player.rotation.y,action:player.position.y>0.1?"jump":direction.lengthSquared()?"walk":"idle"}));}
   for(const [id,node] of remotes){if(id!==remoteId)continue;}
  });
  engine.runRenderLoop(()=>scene.render());window.addEventListener("resize",()=>engine.resize());
@@ -78,7 +78,7 @@ function spawnRemote(p:any){if(!scene)return;let node=remotes.get(p.id);if(!node
 function updateRemote(p:any){const node=remotes.get(p.id);if(!node)return;node.position.set(Number(p.x)||0,Number(p.y)||0,Number(p.z)||0);node.rotation.y=Number(p.rot)||0;}
 function burst(x:number,y:number,z:number,soul:Soul){const ps=new ParticleSystem("soul burst",120,scene);ps.particleTexture=new Texture("https://www.babylonjs-playground.com/textures/flare.png",scene);ps.emitter=new Vector3(x,y+1,z);ps.minEmitBox=new Vector3(-.2,-.2,-.2);ps.maxEmitBox=new Vector3(.2,.2,.2);ps.color1=soul==="light"?new Color4(1,.78,.35,1):new Color4(.55,.25,1,1);ps.color2=soul==="light"?new Color4(1,.35,.08,1):new Color4(.15,.04,.4,1);ps.minSize=.08;ps.maxSize=.32;ps.minLifeTime=.35;ps.maxLifeTime=.9;ps.emitRate=180;ps.gravity=new Vector3(0,1,0);ps.targetStopDuration=.45;ps.disposeOnStop=true;ps.start();}
 function setSoul(s:Soul){selectedSoul=s;document.querySelectorAll<HTMLElement>("[data-soul]").forEach(el=>el.classList.toggle("selected",el.dataset.soul===s));$("chosen-soul").textContent=s==="light"?"SOUL OF LIGHT":"SOUL OF SHADOW";$("hud-soul").textContent=s.toUpperCase();$("soul-orb").textContent=s==="light"?"✧":"◒";if(player&&scene){const pos=player.position.clone();player.dispose();player=createAvatar(s);player.position.copyFrom(pos);camera.lockedTarget=player;}}
-function start(){if(!scene)buildWorld();screen("lobby");}
+function start(){if(!scene)buildWorld();if(gateDiscovered){const bar=document.querySelector<HTMLElement>(".quest-progress span");if(bar)bar.style.width="100%";const title=document.querySelector<HTMLElement>(".quest-card b");if(title)title.textContent="The ancient gate has answered";}screen("lobby");}
 $("begin-btn").addEventListener("click",start);
 $("how-btn").addEventListener("click",()=>toast("Two ancient powers. One shared destiny. Find your companion and awaken the gate."));
 document.querySelectorAll<HTMLElement>("[data-soul]").forEach(el=>el.addEventListener("click",()=>setSoul(el.dataset.soul as Soul)));
@@ -90,7 +90,7 @@ $("menu-btn").addEventListener("click",()=>{paused=true;$("pause-panel").classLi
 $("resume-btn").addEventListener("click",()=>{paused=false;$("pause-panel").classList.add("hidden");});
 $("leave-btn").addEventListener("click",()=>{isPlaying=false;paused=false;socket?.close();socket=null;remotes.forEach(n=>n.dispose());remotes.clear();$("pause-panel").classList.add("hidden");screen("lobby");});
 $("ability-btn").addEventListener("click",()=>{if(!isPlaying||paused)return;burst(player.position.x,player.position.y,player.position.z,selectedSoul);socket?.readyState===WebSocket.OPEN&&socket.send(JSON.stringify({type:"power"}));toast(selectedSoul==="light"?"Radiant pulse awakened":"Shadow pulse awakened");});
-window.addEventListener("keydown",e=>{keys.add(e.key.toLowerCase());if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(e.key.toLowerCase()))e.preventDefault();if(e.key==="Escape"&&isPlaying){paused=!paused;$("pause-panel").classList.toggle("hidden",!paused);}});
+window.addEventListener("keydown",e=>{keys.add(e.key.toLowerCase());if(e.code==="Space"&&!e.repeat&&player&&player.position.y<=0.02){verticalVelocity=7.2;}if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(e.key.toLowerCase()))e.preventDefault();if(e.key==="Escape"&&isPlaying){paused=!paused;$("pause-panel").classList.toggle("hidden",!paused);}});
 window.addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
 function controls(){const map:Record<string,string>={w:"up",arrowup:"up",s:"down",arrowdown:"down",a:"left",arrowleft:"left",d:"right",arrowright:"right"};for(const [key,dir] of Object.entries(map))if(keys.has(key)){if(dir==="up")move.z=1;if(dir==="down")move.z=-1;if(dir==="left")move.x=-1;if(dir==="right")move.x=1;}if(![...keys].some(k=>map[k]==="up"||map[k]==="down"))move.z=0;if(![...keys].some(k=>map[k]==="left"||map[k]==="right"))move.x=0;requestAnimationFrame(controls);}
 controls();

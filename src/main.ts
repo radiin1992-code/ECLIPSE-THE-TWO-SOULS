@@ -12,7 +12,8 @@ const remotes=new Map<string,TransformNode>();
 const relicPositions:Record<string,Vector3>={dawn:new Vector3(-13,0,-8),dusk:new Vector3(13,0,-15),void:new Vector3(0,0,-36)};
 const collectedRelics=new Set<string>();
 
-function updateXp(){const el=$("xp-value");if(el)el.textContent=xp+" XP";}\nfunction toast(message:string){const el=$("toast");el.textContent=message;el.classList.add("show");window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>el.classList.remove("show"),3200);}
+function updateXp(){const el=$("xp-value");if(el)el.textContent=xp+" XP";}
+function toast(message:string){const el=$("toast");el.textContent=message;el.classList.add("show");window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>el.classList.remove("show"),3200);}
 function screen(which:"landing"|"lobby"|"game"){landing.classList.toggle("hidden",which!=="landing");lobby.classList.toggle("hidden",which!=="lobby");hud.classList.toggle("hidden",which!=="game");}
 function material(name:string,color:Color3,emissive=Color3.Black(),metallic=0,roughness=.7){const m=new PBRMaterial(name,scene);m.albedoColor=color;m.emissiveColor=emissive;m.metallic=metallic;m.roughness=roughness;return m;}
 function createAvatar(soul:Soul,remoteAvatar=false):TransformNode{

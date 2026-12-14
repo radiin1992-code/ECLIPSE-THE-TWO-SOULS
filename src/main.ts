@@ -6,7 +6,7 @@ type NetMessage={type:string;[key:string]:any};
 const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
 const landing=$("landing"),lobby=$("lobby"),hud=$("game-hud"),canvas=$("world") as HTMLCanvasElement;
 let selectedSoul:Soul="light",socket:WebSocket|null=null,roomCode="",selfId="",isPlaying=false,paused=false;
-let scene:Scene,engine:Engine,camera:ArcRotateCamera,player:TransformNode,remote:TransformNode|null=null,remoteId="",remoteSoul:Soul="shadow";
+let scene:Scene,engine:Engine,camera:ArcRotateCamera,player:TransformNode,remote:TransformNode|null=null,remoteId="",remoteSoul:Soul="shadow",gateRing:TransformNode|null=null,gateMaterial:PBRMaterial|null=null;
 let move={x:0,z:0},keys=new Set<string>(),lastSend=0,toastTimer=0,verticalVelocity=0,abilityReadyAt=0,interactReadyAt=0,gateDiscovered=localStorage.getItem("eclipse-gate-found")==="yes",gateAwakened=localStorage.getItem("eclipse-gate-awakened")==="yes",xp=Number(localStorage.getItem("eclipse-xp")||0);
 const remotes=new Map<string,TransformNode>();
 
@@ -37,7 +37,7 @@ function buildWorld(){
  // Monolithic gate and fractured ring
  for(const x of [-3.4,3.4]){const pillar=MeshBuilder.CreateBox("gate monolith",{width:1.05,height:10,depth:1.25},scene);pillar.position.set(x,4.9,-21);pillar.material=darkStone;shadows.addShadowCaster(pillar);const cap=MeshBuilder.CreateBox("carved capital",{width:1.6,height:.5,depth:1.65},scene);cap.position.set(x,9.8,-21);cap.material=gold;}
  const lintel=MeshBuilder.CreateBox("gate lintel",{width:8.4,height:1.1,depth:1.5},scene);lintel.position.set(0,10,-21);lintel.material=stone;
- const ring=MeshBuilder.CreateTorus("eclipse arch",{diameter:5.3,thickness:.14,tessellation:64},scene);ring.position.set(0,5.25,-21.9);ring.rotation.y=Math.PI/2;ring.material=material("eclipse gold",new Color3(.66,.44,.18),new Color3(.5,.2,.035),.6,.25);
+ const ring=MeshBuilder.CreateTorus("eclipse arch",{diameter:5.3,thickness:.14,tessellation:64},scene);ring.position.set(0,5.25,-21.9);ring.rotation.y=Math.PI/2;gateMaterial=material("eclipse gold",new Color3(.66,.44,.18),new Color3(.5,.2,.035),.6,.25);ring.material=gateMaterial;gateRing=ring;
  // Ancient pillars, rubble, and luminous flora
  for(let i=0;i<42;i++){const side=Math.random()<.5?-1:1,x=side*(7+Math.random()*28),z=10-Math.random()*75,h=1.5+Math.random()*7;const p=MeshBuilder.CreateBox("fallen kingdom pillar",{width:.7+Math.random(),height:h,depth:.8+Math.random()},scene);p.position.set(x,h/2,z);p.rotation.z=(Math.random()-.5)*.12;p.material=i%4===0?gold:darkStone;shadows.addShadowCaster(p);
   if(i%3===0){const crystal=MeshBuilder.CreatePolyhedron("moon crystal",{type:1,size:.65+Math.random()*.65},scene);crystal.position.set(x+1,.8,z+1);crystal.material=material("crystal",new Color3(.2,.48,.55),new Color3(.035,.2,.25),.25,.2);}}
@@ -70,7 +70,7 @@ function connect(type:"create"|"join",code=""){
   if(m.type==="state"&&m.player.id!==selfId){updateRemote(m.player);}
   if(m.type==="player-left"){const n=remotes.get(m.id);n?.dispose();remotes.delete(m.id);$("partner-status").textContent="COMPANION DISCONNECTED";$("partner-state").textContent="EMPTY";toast("Your companion left the realm.");}
   if(m.type==="power"&&m.id!==selfId){burst(m.x,m.y,m.z,m.soul);}
-  if(m.type==="gate-awakened"){gateAwakened=true;gateDiscovered=true;localStorage.setItem("eclipse-gate-awakened","yes");localStorage.setItem("eclipse-gate-found","yes");updateQuest("The Eclipse Gate is awake",100);toast("THE TWO SOULS HAVE AWAKENED THE GATE");}
+  if(m.type==="gate-awakened"){gateAwakened=true;gateDiscovered=true;localStorage.setItem("eclipse-gate-awakened","yes");localStorage.setItem("eclipse-gate-found","yes");updateQuest("The Eclipse Gate is awake",100);if(gateMaterial)gateMaterial.emissiveColor=new Color3(1,.58,.18);if(gateRing)gateRing.scaling.setAll(1.18);burst(0,4,-21,"light");burst(0,4,-21,"shadow");toast("THE TWO SOULS HAVE AWAKENED THE GATE");}
  };
  socket.onerror=()=>{ $("network-status").textContent="ERROR";feedback.textContent="Could not reach the world server. Deploy the Render service first.";};
  socket.onclose=()=>{if(isPlaying){$("partner-status").textContent="CONNECTION LOST";toast("Connection to the realm was lost.");}};
@@ -95,7 +95,7 @@ $("leave-btn").addEventListener("click",()=>{isPlaying=false;paused=false;socket
 $("ability-btn").addEventListener("click",()=>{if(!isPlaying||paused||performance.now()<abilityReadyAt)return;abilityReadyAt=performance.now()+2400;burst(player.position.x,player.position.y,player.position.z,selectedSoul);socket?.readyState===WebSocket.OPEN&&socket.send(JSON.stringify({type:"power"}));toast(selectedSoul==="light"?"Radiant pulse awakened":"Shadow pulse awakened");});
 $("interact-btn").addEventListener("click",interact);
 $("copy-code").addEventListener("click",async()=>{try{await navigator.clipboard.writeText(roomCode);toast("Invitation code copied: "+roomCode);}catch{toast("Share this code: "+roomCode);}});
-window.addEventListener("keydown",e=>{keys.add(e.key.toLowerCase());if(e.code==="Space"&&!e.repeat&&player&&player.position.y<=0.02){verticalVelocity=7.2;}if(e.key.toLowerCase()==="e"&&!e.repeat)interact();if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(e.key.toLowerCase()))e.preventDefault();if(e.key==="Escape"&&isPlaying){paused=!paused;$("pause-panel").classList.toggle("hidden",!paused);}});
+window.addEventListener("keydown",e=>{keys.add(e.key.toLowerCase());if(e.code==="Space"&&!e.repeat&&player&&player.position.y<=0.02){verticalVelocity=7.2;}if(e.key.toLowerCase()==="e"&&!e.repeat)interact();if(e.key.toLowerCase()==="q"&&!e.repeat&&isPlaying&&!paused&&performance.now()>=abilityReadyAt){abilityReadyAt=performance.now()+2400;burst(player.position.x,player.position.y,player.position.z,selectedSoul);socket?.readyState===WebSocket.OPEN&&socket.send(JSON.stringify({type:"power"}));toast(selectedSoul==="light"?"Radiant pulse awakened":"Shadow pulse awakened");}if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(e.key.toLowerCase()))e.preventDefault();if(e.key==="Escape"&&isPlaying){paused=!paused;$("pause-panel").classList.toggle("hidden",!paused);}});
 window.addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
 function controls(){const map:Record<string,string>={w:"up",arrowup:"up",s:"down",arrowdown:"down",a:"left",arrowleft:"left",d:"right",arrowright:"right"};for(const [key,dir] of Object.entries(map))if(keys.has(key)){if(dir==="up")move.z=1;if(dir==="down")move.z=-1;if(dir==="left")move.x=-1;if(dir==="right")move.x=1;}if(![...keys].some(k=>map[k]==="up"||map[k]==="down"))move.z=0;if(![...keys].some(k=>map[k]==="left"||map[k]==="right"))move.x=0;requestAnimationFrame(controls);}
 controls();

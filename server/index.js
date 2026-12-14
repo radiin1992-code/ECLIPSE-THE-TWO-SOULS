@@ -102,6 +102,7 @@ wss.on("connection", ws => {
       p.lastInteract=now;
       const room=rooms.get(p.room);
       if(!room||room.gateAwakened)return;
+      if(room.relics.size<3)return send(ws,{type:"error",message:"Restore all three ancient relics before awakening the gate."});
       const partners=[...room.players.values()];
       if(partners.length<2)return send(ws,{type:"error",message:"The gate needs two souls. Invite your companion."});
       const bothNear=partners.every(q=>Math.hypot(q.x,q.z+21)<=8);

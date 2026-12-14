@@ -12,7 +12,7 @@ const remotes=new Map<string,TransformNode>();
 
 function toast(message:string){const el=$("toast");el.textContent=message;el.classList.add("show");window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>el.classList.remove("show"),3200);}
 function screen(which:"landing"|"lobby"|"game"){landing.classList.toggle("hidden",which!=="landing");lobby.classList.toggle("hidden",which!=="lobby");hud.classList.toggle("hidden",which!=="game");}
-function material(name:string,color:Color3,emissive=Color3.Black,metallic=0,roughness=.7){const m=new PBRMaterial(name,scene);m.albedoColor=color;m.emissiveColor=emissive;m.metallic=metallic;m.roughness=roughness;return m;}
+function material(name:string,color:Color3,emissive=Color3.Black(),metallic=0,roughness=.7){const m=new PBRMaterial(name,scene);m.albedoColor=color;m.emissiveColor=emissive;m.metallic=metallic;m.roughness=roughness;return m;}
 function createAvatar(soul:Soul,remoteAvatar=false):TransformNode{
  const root=new TransformNode(remoteAvatar?"companion":"hero",scene);
  const core=MeshBuilder.CreateCapsule("soulbound", {height:1.75,radius:.36,tessellation:12},scene);core.parent=root;core.position.y=.94;
@@ -29,10 +29,10 @@ function buildWorld(){
  const sun=new DirectionalLight("eclipse beam",new Vector3(-.45,-1,.35),scene);sun.position=new Vector3(30,55,-25);sun.intensity=2.2;
  const shadows=new ShadowGenerator(2048,sun);shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=24;
  camera=new ArcRotateCamera("third person",Math.PI*1.5,1.12,9,new Vector3(0,1,0),scene);camera.lowerRadiusLimit=5;camera.upperRadiusLimit=13;camera.lowerBetaLimit=.55;camera.upperBetaLimit=1.42;camera.wheelPrecision=55;camera.attachControl(canvas,true);camera.inputs.removeByType("ArcRotateCameraPointersInput");camera.panningSensibility=0;
- const ground=MeshBuilder.CreateGround("ancient valley",{width:180,height:180,subdivisions:2},scene);ground.position.y=-.08;ground.material=material("deep moss",new Color3(.075,.105,.095),Color3.Black,0,.98);ground.receiveShadows=true;
+ const ground=MeshBuilder.CreateGround("ancient valley",{width:180,height:180,subdivisions:2},scene);ground.position.y=-.08;ground.material=material("deep moss",new Color3(.075,.105,.095),Color3.Black(),0,.98);ground.receiveShadows=true;
  const glow=new GlowLayer("soul bloom",scene,{blurKernelSize:64});glow.intensity=.65;
  // Ancient broken causeway
- const stone=material("weathered limestone",new Color3(.28,.29,.28),Color3.Black,.18,.92),darkStone=material("basalt",new Color3(.075,.09,.12),Color3.Black,.38,.62),gold=material("old gold",new Color3(.52,.35,.14),new Color3(.13,.065,.012),.72,.28);
+ const stone=material("weathered limestone",new Color3(.28,.29,.28),Color3.Black(),.18,.92),darkStone=material("basalt",new Color3(.075,.09,.12),Color3.Black(),.38,.62),gold=material("old gold",new Color3(.52,.35,.14),new Color3(.13,.065,.012),.72,.28);
  for(let i=0;i<13;i++){const z=12-i*3.1;const slab=MeshBuilder.CreateBox("causeway slab",{width:7,height:.35,depth:2.8},scene);slab.position.set(0,.08,z);slab.material=stone;}
  // Monolithic gate and fractured ring
  for(const x of [-3.4,3.4]){const pillar=MeshBuilder.CreateBox("gate monolith",{width:1.05,height:10,depth:1.25},scene);pillar.position.set(x,4.9,-21);pillar.material=darkStone;shadows.addShadowCaster(pillar);const cap=MeshBuilder.CreateBox("carved capital",{width:1.6,height:.5,depth:1.65},scene);cap.position.set(x,9.8,-21);cap.material=gold;}

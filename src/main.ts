@@ -1,0 +1,99 @@
+import { Engine, Scene, Vector3, Color3, Color4, HemisphericLight, DirectionalLight, ShadowGenerator, MeshBuilder, StandardMaterial, PBRMaterial, ArcRotateCamera, TransformNode, GlowLayer, ParticleSystem, Texture, CubeTexture, Animation, EasingFunction, SineEase } from "@babylonjs/core";
+import "./style.css";
+
+type Soul="light"|"shadow";
+type NetMessage={type:string;[key:string]:any};
+const $=<T extends HTMLElement>(id:string)=>document.getElementById(id) as T;
+const landing=$("landing"),lobby=$("lobby"),hud=$("game-hud"),canvas=$("world") as HTMLCanvasElement;
+let selectedSoul:Soul="light",socket:WebSocket|null=null,roomCode="",selfId="",isPlaying=false,paused=false;
+let scene:Scene,engine:Engine,camera:ArcRotateCamera,player:TransformNode,remote:TransformNode|null=null,remoteId="",remoteSoul:Soul="shadow";
+let move={x:0,z:0},keys=new Set<string>(),lastSend=0,toastTimer=0;
+const remotes=new Map<string,TransformNode>();
+
+function toast(message:string){const el=$("toast");el.textContent=message;el.classList.add("show");window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>el.classList.remove("show"),3200);}
+function screen(which:"landing"|"lobby"|"game"){landing.classList.toggle("hidden",which!=="landing");lobby.classList.toggle("hidden",which!=="lobby");hud.classList.toggle("hidden",which!=="game");}
+function material(name:string,color:Color3,emissive=Color3.Black,metallic=0,roughness=.7){const m=new PBRMaterial(name,scene);m.albedoColor=color;m.emissiveColor=emissive;m.metallic=metallic;m.roughness=roughness;return m;}
+function createAvatar(soul:Soul,remoteAvatar=false):TransformNode{
+ const root=new TransformNode(remoteAvatar?"companion":"hero",scene);
+ const core=MeshBuilder.CreateCapsule("soulbound", {height:1.75,radius:.36,tessellation:12},scene);core.parent=root;core.position.y=.94;
+ const body=material("woven obsidian",soul==="light"?new Color3(.18,.22,.28):new Color3(.055,.045,.09),soul==="light"?new Color3(.15,.11,.045):new Color3(.055,.015,.12),.35,.42);core.material=body;
+ const head=MeshBuilder.CreateSphere("helm",{diameter:.55,segments:16},scene);head.parent=root;head.position.y=1.98;head.material=material("porcelain",new Color3(.48,.43,.34),soul==="light"?new Color3(.13,.11,.06):new Color3(.035,.01,.08),.25,.32);
+ const mantle=MeshBuilder.CreateCylinder("mantle",{height:1.15,diameterTop:.12,diameterBottom:1.02,tessellation:8},scene);mantle.parent=root;mantle.position.set(0,.62,-.12);mantle.material=material("soul mantle",soul==="light"?new Color3(.65,.52,.3):new Color3(.12,.07,.2),soul==="light"?new Color3(.22,.12,.025):new Color3(.12,.015,.2),.55,.38);
+ const orb=MeshBuilder.CreateSphere("soul sigil",{diameter:.22,segments:12},scene);orb.parent=root;orb.position.set(0,1.98,.29);orb.material=material("soul light",soul==="light"?new Color3(1,.78,.37):new Color3(.48,.23,.9),soul==="light"?new Color3(1,.55,.13):new Color3(.38,.08,.9),.1,.2);
+ return root;
+}
+function buildWorld(){
+ engine=new Engine(canvas,true,{antialias:true, adaptToDeviceRatio:true, stencil:true, preserveDrawingBuffer:false});
+ scene=new Scene(engine);scene.clearColor=new Color4(.018,.027,.05,1);scene.fogMode=Scene.FOGMODE_EXP;scene.fogColor=new Color3(.035,.052,.075);scene.fogDensity=.009;
+ const hemi=new HemisphericLight("moonlight",new Vector3(0,1,0),scene);hemi.intensity=.65;hemi.groundColor=new Color3(.08,.07,.1);
+ const sun=new DirectionalLight("eclipse beam",new Vector3(-.45,-1,.35),scene);sun.position=new Vector3(30,55,-25);sun.intensity=2.2;
+ const shadows=new ShadowGenerator(2048,sun);shadows.useBlurExponentialShadowMap=true;shadows.blurKernel=24;
+ camera=new ArcRotateCamera("third person",Math.PI*1.5,1.12,9,new Vector3(0,1,0),scene);camera.lowerRadiusLimit=5;camera.upperRadiusLimit=13;camera.lowerBetaLimit=.55;camera.upperBetaLimit=1.42;camera.wheelPrecision=55;camera.attachControl(canvas,true);camera.inputs.removeByType("ArcRotateCameraPointersInput");camera.panningSensibility=0;
+ const ground=MeshBuilder.CreateGround("ancient valley",{width:180,height:180,subdivisions:2},scene);ground.position.y=-.08;ground.material=material("deep moss",new Color3(.075,.105,.095),Color3.Black,0,.98);ground.receiveShadows=true;
+ const glow=new GlowLayer("soul bloom",scene,{blurKernelSize:64});glow.intensity=.65;
+ // Ancient broken causeway
+ const stone=material("weathered limestone",new Color3(.28,.29,.28),Color3.Black,.18,.92),darkStone=material("basalt",new Color3(.075,.09,.12),Color3.Black,.38,.62),gold=material("old gold",new Color3(.52,.35,.14),new Color3(.13,.065,.012),.72,.28);
+ for(let i=0;i<13;i++){const z=12-i*3.1;const slab=MeshBuilder.CreateBox("causeway slab",{width:7,height:.35,depth:2.8},scene);slab.position.set(0,.08,z);slab.material=stone;}
+ // Monolithic gate and fractured ring
+ for(const x of [-3.4,3.4]){const pillar=MeshBuilder.CreateBox("gate monolith",{width:1.05,height:10,depth:1.25},scene);pillar.position.set(x,4.9,-21);pillar.material=darkStone;shadows.addShadowCaster(pillar);const cap=MeshBuilder.CreateBox("carved capital",{width:1.6,height:.5,depth:1.65},scene);cap.position.set(x,9.8,-21);cap.material=gold;}
+ const lintel=MeshBuilder.CreateBox("gate lintel",{width:8.4,height:1.1,depth:1.5},scene);lintel.position.set(0,10,-21);lintel.material=stone;
+ const ring=MeshBuilder.CreateTorus("eclipse arch",{diameter:5.3,thickness:.14,tessellation:64},scene);ring.position.set(0,5.25,-21.9);ring.rotation.y=Math.PI/2;ring.material=material("eclipse gold",new Color3(.66,.44,.18),new Color3(.5,.2,.035),.6,.25);
+ // Ancient pillars, rubble, and luminous flora
+ for(let i=0;i<42;i++){const side=Math.random()<.5?-1:1,x=side*(7+Math.random()*28),z=10-Math.random()*75,h=1.5+Math.random()*7;const p=MeshBuilder.CreateBox("fallen kingdom pillar",{width:.7+Math.random(),height:h,depth:.8+Math.random()},scene);p.position.set(x,h/2,z);p.rotation.z=(Math.random()-.5)*.12;p.material=i%4===0?gold:darkStone;shadows.addShadowCaster(p);
+  if(i%3===0){const crystal=MeshBuilder.CreatePolyhedron("moon crystal",{type:1,size:.65+Math.random()*.65},scene);crystal.position.set(x+1,.8,z+1);crystal.material=material("crystal",new Color3(.2,.48,.55),new Color3(.035,.2,.25),.25,.2);}}
+ // Broken floating fragments around the gate
+ for(let i=0;i<16;i++){const a=i/16*Math.PI*2;const rock=MeshBuilder.CreatePolyhedron("levitating ruin",{type:2,size:.35+Math.random()*.65},scene);rock.position.set(Math.cos(a)*6,4+Math.sin(a*2)*1.1,-20+Math.sin(a)*6);rock.material=darkStone;}
+ // Moon and atmosphere
+ const moon=MeshBuilder.CreateSphere("eclipsed moon",{diameter:13,segments:32},scene);moon.position.set(-32,36,-78);moon.material=material("moon",new Color3(.48,.43,.36),new Color3(.24,.18,.11),.05,.9);
+ const halo=MeshBuilder.CreateTorus("moon halo",{diameter:16,thickness:.055,tessellation:96},scene);halo.position=moon.position.clone();halo.rotation.x=.3;halo.material=gold;
+ player=createAvatar(selectedSoul);shadows.addShadowCaster(player.getChildMeshes()[0]);camera.lockedTarget=player;
+ scene.onBeforeRenderObservable.add(()=>{
+  if(!isPlaying||paused)return;
+  const dt=Math.min(engine.getDeltaTime()/1000,.04),forward=new Vector3(Math.sin(camera.alpha),0,Math.cos(camera.alpha)),right=new Vector3(forward.z,0,-forward.x);
+  const direction=forward.scale(move.z).add(right.scale(move.x));if(direction.lengthSquared()>0){direction.normalize();player.position.addInPlace(direction.scale(5.4*dt));player.rotation.y=Math.atan2(direction.x,direction.z);}
+  camera.target=Vector3.Lerp(camera.target,player.position.add(new Vector3(0,1,0)),.12);
+  if(socket?.readyState===WebSocket.OPEN&&performance.now()-lastSend>50){lastSend=performance.now();socket.send(JSON.stringify({type:"move",x:player.position.x,y:player.position.y,z:player.position.z,rot:player.rotation.y,action:direction.lengthSquared()?"walk":"idle"}));}
+  for(const [id,node] of remotes){if(id!==remoteId)continue;}
+ });
+ engine.runRenderLoop(()=>scene.render());window.addEventListener("resize",()=>engine.resize());
+}
+function wsUrl(){return (location.protocol==="https:"?"wss://":"ws://")+location.host+"/world";}
+function connect(type:"create"|"join",code=""){
+ if(socket&&socket.readyState===WebSocket.OPEN){socket.close();}
+ const feedback=$("room-feedback");feedback.textContent="Connecting to the world server…";
+ socket=new WebSocket(wsUrl());
+ socket.onopen=()=>{ $("network-status").textContent="CONNECTED";socket?.send(JSON.stringify({type,code,soul:selectedSoul})); };
+ socket.onmessage=e=>{let m:NetMessage;try{m=JSON.parse(e.data)}catch{return;}
+  if(m.type==="error"){feedback.textContent=m.message;return;}
+  if(m.type==="joined"){roomCode=m.room;selfId=m.self;feedback.textContent="REALM "+roomCode+" · SHARE THIS CODE WITH YOUR COMPANION";$("partner-status").textContent=m.players.length>1?"COMPANION CONNECTED":"WAITING FOR COMPANION";$("partner-state").textContent=m.players.length>1?"LINKED":"WAITING";$("hud-party").textContent="REALM "+roomCode;for(const p of m.players){if(p.id!==selfId)spawnRemote(p);}toast("Realm established · "+roomCode);screen("game");isPlaying=true;return;}
+  if(m.type==="player-joined"){spawnRemote(m.player);$("partner-status").textContent="COMPANION CONNECTED";$("partner-state").textContent="LINKED";toast("A second soul has entered your realm.");}
+  if(m.type==="state"&&m.player.id!==selfId){updateRemote(m.player);}
+  if(m.type==="player-left"){const n=remotes.get(m.id);n?.dispose();remotes.delete(m.id);$("partner-status").textContent="COMPANION DISCONNECTED";$("partner-state").textContent="EMPTY";toast("Your companion left the realm.");}
+  if(m.type==="power"&&m.id!==selfId){burst(m.x,m.y,m.z,m.soul);}
+ };
+ socket.onerror=()=>{ $("network-status").textContent="ERROR";feedback.textContent="Could not reach the world server. Deploy the Render service first.";};
+ socket.onclose=()=>{if(isPlaying){$("partner-status").textContent="CONNECTION LOST";toast("Connection to the realm was lost.");}};
+}
+function spawnRemote(p:any){if(!scene)return;let node=remotes.get(p.id);if(!node){node=createAvatar(p.soul==="shadow"?"shadow":"light",true);remotes.set(p.id,node);}remoteId=p.id;updateRemote(p);}
+function updateRemote(p:any){const node=remotes.get(p.id);if(!node)return;node.position.set(Number(p.x)||0,Number(p.y)||0,Number(p.z)||0);node.rotation.y=Number(p.rot)||0;}
+function burst(x:number,y:number,z:number,soul:Soul){const ps=new ParticleSystem("soul burst",120,scene);ps.particleTexture=new Texture("https://www.babylonjs-playground.com/textures/flare.png",scene);ps.emitter=new Vector3(x,y+1,z);ps.minEmitBox=new Vector3(-.2,-.2,-.2);ps.maxEmitBox=new Vector3(.2,.2,.2);ps.color1=soul==="light"?new Color4(1,.78,.35,1):new Color4(.55,.25,1,1);ps.color2=soul==="light"?new Color4(1,.35,.08,1):new Color4(.15,.04,.4,1);ps.minSize=.08;ps.maxSize=.32;ps.minLifeTime=.35;ps.maxLifeTime=.9;ps.emitRate=180;ps.gravity=new Vector3(0,1,0);ps.targetStopDuration=.45;ps.disposeOnStop=true;ps.start();}
+function setSoul(s:Soul){selectedSoul=s;document.querySelectorAll<HTMLElement>("[data-soul]").forEach(el=>el.classList.toggle("selected",el.dataset.soul===s));$("chosen-soul").textContent=s==="light"?"SOUL OF LIGHT":"SOUL OF SHADOW";$("hud-soul").textContent=s.toUpperCase();$("soul-orb").textContent=s==="light"?"✧":"◒";if(player&&scene){const pos=player.position.clone();player.dispose();player=createAvatar(s);player.position.copyFrom(pos);camera.lockedTarget=player;}}
+function start(){if(!scene)buildWorld();screen("lobby");}
+$("begin-btn").addEventListener("click",start);
+$("how-btn").addEventListener("click",()=>toast("Two ancient powers. One shared destiny. Find your companion and awaken the gate."));
+document.querySelectorAll<HTMLElement>("[data-soul]").forEach(el=>el.addEventListener("click",()=>setSoul(el.dataset.soul as Soul)));
+$("create-room").addEventListener("click",()=>connect("create"));
+$("join-room").addEventListener("click",()=>{const code=($("room-code") as HTMLInputElement).value.trim().toUpperCase();if(code.length!==6){$("room-feedback").textContent="Enter the six-character invitation code.";return;}connect("join",code);});
+$("room-code").addEventListener("input",e=>{const el=e.target as HTMLInputElement;el.value=el.value.toUpperCase().replace(/[^A-Z0-9]/g,"").slice(0,6);});
+document.querySelectorAll<HTMLElement>("[data-back]").forEach(el=>el.addEventListener("click",()=>screen("landing")));
+$("menu-btn").addEventListener("click",()=>{paused=true;$("pause-panel").classList.remove("hidden");});
+$("resume-btn").addEventListener("click",()=>{paused=false;$("pause-panel").classList.add("hidden");});
+$("leave-btn").addEventListener("click",()=>{isPlaying=false;paused=false;socket?.close();socket=null;remotes.forEach(n=>n.dispose());remotes.clear();$("pause-panel").classList.add("hidden");screen("lobby");});
+$("ability-btn").addEventListener("click",()=>{if(!isPlaying||paused)return;burst(player.position.x,player.position.y,player.position.z,selectedSoul);socket?.readyState===WebSocket.OPEN&&socket.send(JSON.stringify({type:"power"}));toast(selectedSoul==="light"?"Radiant pulse awakened":"Shadow pulse awakened");});
+window.addEventListener("keydown",e=>{keys.add(e.key.toLowerCase());if([" ","arrowup","arrowdown","arrowleft","arrowright"].includes(e.key.toLowerCase()))e.preventDefault();if(e.key==="Escape"&&isPlaying){paused=!paused;$("pause-panel").classList.toggle("hidden",!paused);}});
+window.addEventListener("keyup",e=>keys.delete(e.key.toLowerCase()));
+function controls(){const map:Record<string,string>={w:"up",arrowup:"up",s:"down",arrowdown:"down",a:"left",arrowleft:"left",d:"right",arrowright:"right"};for(const [key,dir] of Object.entries(map))if(keys.has(key)){if(dir==="up")move.z=1;if(dir==="down")move.z=-1;if(dir==="left")move.x=-1;if(dir==="right")move.x=1;}if(![...keys].some(k=>map[k]==="up"||map[k]==="down"))move.z=0;if(![...keys].some(k=>map[k]==="left"||map[k]==="right"))move.x=0;requestAnimationFrame(controls);}
+controls();
+document.querySelectorAll<HTMLButtonElement>("[data-move]").forEach(btn=>{const dir=btn.dataset.move!;const set=(v:boolean)=>{if(dir==="up")move.z=v?1:0;if(dir==="down")move.z=v?-1:0;if(dir==="left")move.x=v?-1:0;if(dir==="right")move.x=v?1:0;};btn.addEventListener("pointerdown",e=>{e.preventDefault();btn.setPointerCapture(e.pointerId);set(true);});for(const ev of ["pointerup","pointercancel","lostpointercapture"])btn.addEventListener(ev,()=>set(false));});
+if("ontouchstart" in window)$("mobile-controls").classList.add("touch-enabled");
+window.addEventListener("beforeunload",()=>socket?.close());

@@ -21,7 +21,7 @@ app.get("*", (_req, res) => res.sendFile(path.resolve(__dirname, "../dist/index.
 
 function code() { return randomBytes(4).toString("hex").slice(0, 6).toUpperCase(); }
 function send(ws, data) { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); }
-function snapshot(room) { return [...room.players.values()].map(p => ({ id:p.id, soul:p.soul, x:p.x, y:p.y, z:p.z, rot:p.rot, action:p.action })); }
+function snapshot(room) { return [...room.players.values()].map(p => ({ id:p.id, soul:p.soul, x:p.x, y:p.y, z:p.z, rot:p.rot, action:p.action, hp:p.hp })); }
 function broadcast(room, data, except = null) {
   for (const p of room.players.values()) if (p.ws !== except) send(p.ws, data);
 }
@@ -40,13 +40,13 @@ function enterRoom(ws, requestedCode, soul) {
   if (requestedCode === "CREATE") {
     let roomCode = code();
     while (rooms.has(roomCode)) roomCode = code();
-    room = { code:roomCode, players:new Map(), createdAt:Date.now(), gateAwakened:false, chapter:0, relics:new Set(), blooms:new Set(), bossHP:120, bossAwake:false, bossDefeated:false };
+    room = { code:roomCode, players:new Map(), createdAt:Date.now(), gateAwakened:false, chapter:0, relics:new Set(), blooms:new Set(), bossHP:120, bossAwake:false, bossDefeated:false, bossLastAttack:Date.now() };
     rooms.set(roomCode, room);
   } else room = rooms.get(String(requestedCode || "").toUpperCase());
   if (!room) return send(ws, { type:"error", message:"That realm does not exist. Check the invitation code." });
   if (room.players.size >= MAX_PLAYERS) return send(ws, { type:"error", message:"This realm already has two souls." });
   const id = randomBytes(8).toString("hex");
-  const player = { id, ws, room:room.code, soul:soul === "shadow" ? "shadow" : "light", x:room.players.size ? 2 : 0, y:0, z:0, rot:0, action:"idle", lastMove:Date.now(), lastPower:0, lastInteract:0 };
+  const player = { id, ws, room:room.code, soul:soul === "shadow" ? "shadow" : "light", x:room.players.size ? 2 : 0, y:0, z:0, rot:0, action:"idle", lastMove:Date.now(), lastPower:0, lastInteract:0, hp:100 };
   room.players.set(id, player);
   clients.set(ws, player);
   send(ws, { type:"joined", room:room.code, self:id, players:snapshot(room), relics:[...room.relics], blooms:[...room.blooms], gateAwakened:room.gateAwakened, chapter:room.chapter, bossHP:room.bossHP, bossAwake:room.bossAwake, bossDefeated:room.bossDefeated });
@@ -88,7 +88,8 @@ wss.on("connection", ws => {
       if(now-p.lastPower<1800)return;
       p.lastPower=now;
       const room=rooms.get(p.room);
-      if(room?.bossAwake&&!room.bossDefeated&&room.blooms.size===3&&Math.hypot(p.x,p.z+70)<=10){room.bossHP=Math.max(0,room.bossHP-30);broadcast(room,{type:"boss-hit",hp:room.bossHP,by:p.id,soul:p.soul});if(room.bossHP===0){room.bossDefeated=true;broadcast(room,{type:"boss-defeated",by:p.id});}}
+      if(room&&p.soul==="light"){for(const ally of room.players.values()){if(Math.hypot(ally.x-p.x,ally.z-p.z)<=8){ally.hp=Math.min(100,ally.hp+25);send(ally.ws,{type:"player-healed",id:ally.id,hp:ally.hp});}}}
+      if(room?.bossAwake&&!room.bossDefeated&&room.blooms.size===3&&Math.hypot(p.x,p.z+70)<=10){room.bossHP=Math.max(0,room.bossHP-(p.soul==="shadow"?35:15));broadcast(room,{type:"boss-hit",hp:room.bossHP,by:p.id,soul:p.soul});if(room.bossHP===0){room.bossDefeated=true;broadcast(room,{type:"boss-defeated",by:p.id});}}
       if (room) broadcast(room,{type:"power",id:p.id,soul:p.soul,x:p.x,y:p.y,z:p.z},null);
     } else if (msg.type === "interact" && msg.target === "relic") {
       const room=rooms.get(p.room);
@@ -106,7 +107,7 @@ wss.on("connection", ws => {
       if(Math.hypot(p.x-pos.x,p.z-pos.z)>6)return send(ws,{type:"error",message:"Move closer to the moonflower."});
       room.blooms.add(msg.bloom);
       broadcast(room,{type:"bloom-collected",bloom:msg.bloom,by:p.id});
-      if(room.blooms.size===3&&!room.bossAwake){room.bossAwake=true;broadcast(room,{type:"boss-awakened"});}
+      if(room.blooms.size===3&&!room.bossAwake){room.bossAwake=true;room.bossLastAttack=Date.now();broadcast(room,{type:"boss-awakened"});}
     } else if (msg.type === "interact" && msg.target === "gate") {
       const now=Date.now();
       if(now-p.lastInteract<900)return;
@@ -137,4 +138,19 @@ server.on("upgrade",(req,socket,head)=>{
   if (req.url !== "/world") { socket.destroy(); return; }
   wss.handleUpgrade(req,socket,head,ws=>wss.emit("connection",ws,req));
 });
+setInterval(()=>{
+  const now=Date.now();
+  for(const room of rooms.values()){
+    if(!room.bossAwake||room.bossDefeated||now-room.bossLastAttack<6500)continue;
+    const nearby=[...room.players.values()].filter(p=>Math.hypot(p.x,p.z+70)<=10);
+    if(!nearby.length)continue;
+    room.bossLastAttack=now;
+    for(const p of nearby){
+      p.hp=Math.max(0,p.hp-18);
+      if(p.hp===0){p.hp=100;p.x=0;p.y=0;p.z=-43;p.lastMove=now;send(p.ws,{type:"player-recalled",id:p.id,x:p.x,z:p.z});}
+      else send(p.ws,{type:"player-damaged",id:p.id,hp:p.hp});
+    }
+    broadcast(room,{type:"warden-pulse"});
+  }
+},1000);
 server.listen(PORT,"0.0.0.0",()=>console.log(`ECLIPSE world server listening on ${PORT}`));

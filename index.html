@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#090d18" />
+    <meta name="description" content="ECLIPSE: THE TWO SOULS — a cinematic co-op fantasy adventure." />
+    <title>ECLIPSE — The Two Souls</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700;800&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  </head>
+  <body>
+    <div id="app">
+      <canvas id="world" aria-label="Eclipse 3D game world"></canvas>
+      <div id="cinematic-grain"></div>
+      <main id="interface">
+        <section id="landing" class="screen">
+          <div class="landing-top"><span class="sigil">◈</span><span>AN ORIGINAL CO-OP ADVENTURE</span><span class="top-line"></span><span class="build-tag">PRE-ALPHA · 01</span></div>
+          <div class="hero-copy">
+            <div class="eyebrow"><i></i> TWO SOULS. ONE FATE.</div>
+            <h1>ECLIPSE</h1>
+            <div class="subtitle">THE TWO SOULS</div>
+            <p class="hero-description">When the last light fades, two forgotten powers awaken.<br>Alone, they are incomplete. Together, they can change the end.</p>
+            <div class="hero-actions">
+              <button id="begin-btn" class="primary-btn"><span>ENTER THE REALM</span><b>↗</b></button>
+              <button id="how-btn" class="text-btn">THE PROPHECY <span>＋</span></button>
+            </div>
+            <div class="hero-foot"><span>01 / 02 PLAYERS</span><span class="pulse-dot"></span><span>ONLINE CO-OP</span><span class="hero-foot-line"></span><span>EXPLORE · AWAKEN · UNITE</span></div>
+          </div>
+          <div class="side-vertical">THE WORLD REMEMBERS WHAT YOU FORGOT</div>
+          <div class="landing-bottom"><span>© ECLIPSE PROJECT</span><span>AN ADVENTURE BEST SHARED</span><span>SCROLL TO DISCOVER ↓</span></div>
+        </section>
+
+        <section id="lobby" class="screen hidden">
+          <div class="panel-top"><button class="back-btn" data-back>← BACK</button><span class="panel-kicker">THE JOURNEY BEGINS</span><span class="online-indicator"><i></i> NETWORK <b id="network-status">OFFLINE</b></span></div>
+          <div class="lobby-layout">
+            <div class="lobby-intro">
+              <div class="eyebrow"><i></i> CHOOSE YOUR DESTINY</div>
+              <h2>Two souls.<br><em>One world.</em></h2>
+              <p>Your power shapes the path. Your partner completes it. Choose a soul, then create a room or join someone across the world.</p>
+              <div class="soul-cards">
+                <button class="soul-card light selected" data-soul="light">
+                  <span class="soul-symbol">✧</span><span class="soul-name">SOUL OF LIGHT</span><span class="soul-role">WARDEN · SUPPORT</span><span class="soul-desc">Radiance, restoration and time-bending barriers.</span><span class="card-check">✓</span>
+                </button>
+                <button class="soul-card shadow" data-soul="shadow">
+                  <span class="soul-symbol">◒</span><span class="soul-name">SOUL OF SHADOW</span><span class="soul-role">REAVER · CONTROL</span><span class="soul-desc">Gravity, swift passage and the power to bind.</span><span class="card-check">✓</span>
+                </button>
+              </div>
+            </div>
+            <div class="connection-panel">
+              <div class="connection-heading"><span>ESTABLISH A LINK</span><span class="tiny-mark">✦</span></div>
+              <button id="create-room" class="room-action"><span class="action-icon">＋</span><span><b>CREATE A PRIVATE REALM</b><small>Invite one companion to your world</small></span><span class="action-arrow">↗</span></button>
+              <div class="divider-label"><span>OR JOIN A COMPANION</span></div>
+              <label class="input-label" for="room-code">INVITATION CODE</label>
+              <div class="join-row"><input id="room-code" maxlength="6" placeholder="ENTER CODE" autocomplete="off" /><button id="join-room" aria-label="Join room">JOIN ↗</button></div>
+              <div id="room-feedback" class="feedback" aria-live="polite">A private realm supports two souls.</div>
+              <div class="connection-note"><span>⌁</span><p>Share the six-character code with a friend anywhere in the world. Your progress is saved on this device in this early build.</p></div>
+              <div class="party-status"><div class="party-avatar you">YOU</div><div class="party-copy"><b>YOUR SOUL</b><small id="chosen-soul">SOUL OF LIGHT</small></div><span class="party-state">READY</span></div>
+              <div class="party-status partner"><div class="party-avatar">?</div><div class="party-copy"><b>YOUR COMPANION</b><small id="partner-status">AWAITING CONNECTION</small></div><span class="party-state waiting" id="partner-state">EMPTY</span></div>
+            </div>
+          </div>
+        </section>
+
+        <section id="game-hud" class="hidden">
+          <div class="hud-top"><div class="chapter-mark"><span>◈</span><div><b>THE FORGOTTEN KINGDOM</b><small>CHAPTER I · THE FIRST AWAKENING</small></div></div><div class="party-pill"><i></i><span id="hud-party">SOLO EXPLORATION</span></div><button id="menu-btn" class="hud-menu">Ⅱ</button></div>
+          <div class="quest-card"><div class="quest-label">CURRENT OBJECTIVE</div><b>Follow the call of the ancient gate</b><div class="quest-progress"><span></span></div><small>Explore the ruins and find the way forward.</small></div>
+          <div class="soul-hud"><div class="soul-orb" id="soul-orb">✧</div><div><small>AWAKENED SOUL</small><b id="hud-soul">LIGHT</b></div></div>
+          <div class="interaction-hint" id="interaction-hint">WASD / LEFT STICK <span>MOVE</span> · MOUSE <span>LOOK</span> · SPACE <span>JUMP</span></div>
+          <div class="mobile-controls" id="mobile-controls"><div class="move-pad"><button data-move="up">▲</button><div><button data-move="left">◀</button><button data-move="down">▼</button><button data-move="right">▶</button></div></div><button id="ability-btn" class="ability-button">✧<small>POWER</small></button></div>
+          <div id="pause-panel" class="pause-panel hidden"><div class="pause-box"><span class="eyebrow">THE WORLD CAN WAIT</span><h2>PAUSED</h2><button id="resume-btn" class="primary-btn">RETURN TO THE REALM ↗</button><button id="leave-btn" class="text-btn">LEAVE THIS REALM</button></div></div>
+        </section>
+        <div id="toast" class="toast"></div>
+      </main>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

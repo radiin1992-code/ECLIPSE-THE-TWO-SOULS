@@ -40,7 +40,7 @@ function enterRoom(ws, requestedCode, soul) {
   if (requestedCode === "CREATE") {
     let roomCode = code();
     while (rooms.has(roomCode)) roomCode = code();
-    room = { code:roomCode, players:new Map(), createdAt:Date.now(), gateAwakened:false, relics:new Set() };
+    room = { code:roomCode, players:new Map(), createdAt:Date.now(), gateAwakened:false, chapter:0, relics:new Set() };
     rooms.set(roomCode, room);
   } else room = rooms.get(String(requestedCode || "").toUpperCase());
   if (!room) return send(ws, { type:"error", message:"That realm does not exist. Check the invitation code." });
@@ -49,7 +49,7 @@ function enterRoom(ws, requestedCode, soul) {
   const player = { id, ws, room:room.code, soul:soul === "shadow" ? "shadow" : "light", x:room.players.size ? 2 : 0, y:0, z:0, rot:0, action:"idle", lastMove:Date.now(), lastPower:0, lastInteract:0 };
   room.players.set(id, player);
   clients.set(ws, player);
-  send(ws, { type:"joined", room:room.code, self:id, players:snapshot(room), relics:[...room.relics], gateAwakened:room.gateAwakened });
+  send(ws, { type:"joined", room:room.code, self:id, players:snapshot(room), relics:[...room.relics], gateAwakened:room.gateAwakened, chapter:room.chapter });
   broadcast(room, { type:"player-joined", player:{ id, soul:player.soul, x:player.x, y:player.y, z:player.z, rot:player.rot, action:player.action }, players:snapshot(room) }, ws);
 }
 wss.on("connection", ws => {
@@ -112,7 +112,7 @@ wss.on("connection", ws => {
       if(!differentSouls)return send(ws,{type:"error",message:"The gate requires one Soul of Light and one Soul of Shadow."});
       room.gateAwakened=true;
       broadcast(room,{type:"gate-awakened",by:p.id});
-    } else if (msg.type === "ping") send(ws,{type:"pong",at:Date.now()});
+    } else if (msg.type === "chapter-enter" && Number(msg.chapter) === 2) {\n      const room=rooms.get(p.room);\n      if(!room||!room.gateAwakened)return;\n      const partners=[...room.players.values()];\n      if(partners.length<2||!partners.every(q=>q.z < -26))return send(ws,{type:"error",message:"Both souls must cross the awakened gate together."});\n      if(room.chapter<2){room.chapter=2;broadcast(room,{type:"chapter-entered",chapter:2});}\n    } else if (msg.type === "ping") send(ws,{type:"pong",at:Date.now()});
   });
   ws.on("close",()=>removePlayer(ws));
   ws.on("error",()=>removePlayer(ws));

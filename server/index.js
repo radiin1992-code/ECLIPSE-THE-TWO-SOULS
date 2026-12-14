@@ -1,0 +1,88 @@
+import express from "express";
+import { createServer } from "node:http";
+import { WebSocketServer, WebSocket } from "ws";
+import { randomBytes } from "node:crypto";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const app = express();
+const server = createServer(app);
+const wss = new WebSocketServer({ noServer: true, maxPayload: 16 * 1024 });
+const rooms = new Map();
+const clients = new Map();
+const PORT = Number(process.env.PORT || 3000);
+const MAX_PLAYERS = 2;
+
+app.disable("x-powered-by");
+app.get("/health", (_req, res) => res.json({ status: "ok", service: "eclipse-world", rooms: rooms.size, players: clients.size }));
+app.use(express.static(path.resolve(__dirname, "../dist"), { etag: true, maxAge: "1h" }));
+app.get("*", (_req, res) => res.sendFile(path.resolve(__dirname, "../dist/index.html")));
+
+function code() { return randomBytes(4).toString("hex").slice(0, 6).toUpperCase(); }
+function send(ws, data) { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(data)); }
+function snapshot(room) { return [...room.players.values()].map(p => ({ id:p.id, soul:p.soul, x:p.x, y:p.y, z:p.z, rot:p.rot, action:p.action })); }
+function broadcast(room, data, except = null) {
+  for (const p of room.players.values()) if (p.ws !== except) send(p.ws, data);
+}
+function removePlayer(ws) {
+  const player = clients.get(ws);
+  if (!player) return;
+  clients.delete(ws);
+  const room = rooms.get(player.room);
+  if (!room) return;
+  room.players.delete(player.id);
+  broadcast(room, { type:"player-left", id:player.id, players:snapshot(room) });
+  if (room.players.size === 0) rooms.delete(room.code);
+}
+function enterRoom(ws, requestedCode, soul) {
+  let room;
+  if (requestedCode === "CREATE") {
+    let roomCode = code();
+    while (rooms.has(roomCode)) roomCode = code();
+    room = { code:roomCode, players:new Map(), createdAt:Date.now() };
+    rooms.set(roomCode, room);
+  } else room = rooms.get(String(requestedCode || "").toUpperCase());
+  if (!room) return send(ws, { type:"error", message:"That realm does not exist. Check the invitation code." });
+  if (room.players.size >= MAX_PLAYERS) return send(ws, { type:"error", message:"This realm already has two souls." });
+  const id = randomBytes(8).toString("hex");
+  const player = { id, ws, room:room.code, soul:soul === "shadow" ? "shadow" : "light", x:room.players.size ? 2 : 0, y:0, z:0, rot:0, action:"idle", lastMove:0 };
+  room.players.set(id, player);
+  clients.set(ws, player);
+  send(ws, { type:"joined", room:room.code, self:id, players:snapshot(room) });
+  broadcast(room, { type:"player-joined", player:{ id, soul:player.soul, x:player.x, y:player.y, z:player.z, rot:player.rot, action:player.action }, players:snapshot(room) }, ws);
+}
+wss.on("connection", ws => {
+  ws.on("message", raw => {
+    let msg;
+    try { msg = JSON.parse(raw.toString()); } catch { return send(ws,{type:"error",message:"Invalid message."}); }
+    if (msg.type === "create" || msg.type === "join") {
+      if (clients.has(ws)) return;
+      const requested = msg.type === "create" ? "CREATE" : String(msg.code || "").trim();
+      if (msg.type === "join" && !/^[A-Z0-9]{6}$/i.test(requested)) return send(ws,{type:"error",message:"Enter a valid six-character code."});
+      return enterRoom(ws, requested, msg.soul);
+    }
+    const p = clients.get(ws);
+    if (!p) return;
+    if (msg.type === "move") {
+      const now = Date.now();
+      if (now - p.lastMove < 25) return;
+      p.lastMove = now;
+      const n = v => Number.isFinite(v) ? Math.max(-100, Math.min(100, v)) : 0;
+      p.x=n(msg.x); p.y=Math.max(0,Math.min(3,n(msg.y))); p.z=n(msg.z);
+      p.rot=n(msg.rot); p.action=["idle","walk","run","jump","power"].includes(msg.action) ? msg.action : "idle";
+      const room=rooms.get(p.room);
+      if (room) broadcast(room,{type:"state",player:{id:p.id,soul:p.soul,x:p.x,y:p.y,z:p.z,rot:p.rot,action:p.action}},ws);
+    } else if (msg.type === "power") {
+      const room=rooms.get(p.room);
+      if (room) broadcast(room,{type:"power",id:p.id,soul:p.soul,x:p.x,y:p.y,z:p.z},null);
+    } else if (msg.type === "ping") send(ws,{type:"pong",at:Date.now()});
+  });
+  ws.on("close",()=>removePlayer(ws));
+  ws.on("error",()=>removePlayer(ws));
+});
+server.on("upgrade",(req,socket,head)=>{
+  if (req.url !== "/world") { socket.destroy(); return; }
+  wss.handleUpgrade(req,socket,head,ws=>wss.emit("connection",ws,req));
+});
+server.listen(PORT,"0.0.0.0",()=>console.log(`ECLIPSE world server listening on ${PORT}`));
